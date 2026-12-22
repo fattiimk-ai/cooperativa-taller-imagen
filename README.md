@@ -1,0 +1,1 @@
+# cooperativa-taller-imagen
