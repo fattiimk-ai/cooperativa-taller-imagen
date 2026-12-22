@@ -1,30 +1,101 @@
-# Totalum project
+# Cooperativa Taller Imagen — gestión de la escuela de cine
 
-A Next.js 16 app built with [Totalum](https://totalum.app). It runs on Cloudflare Workers; its data is a D1 (SQLite)
-database used through Drizzle ORM (`src/db/`), with better-auth for accounts (`src/lib/auth.ts`).
+Inscripciones, lista de espera, cuotas, asistencia, entregas, certificados, horas de asociados, cineclub e informes.
 
-## Run locally
+## Comandos (Node 22)
 
-You need Node 22 and npm. On Linux, the local Workers runtime needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12).
+| Comando | Qué hace |
+|---|---|
+| `npm ci` | Instala dependencias |
+| `npm run dev` | Aplica migraciones y levanta http://localhost:3100 |
+| `npx tsx scripts/seed.ts` | Carga los datos de ejemplo si la base está vacía |
+| `npx tsx scripts/seed.ts --reiniciar` | Reemplaza todo por los datos de ejemplo |
+| `npx tsx --test tests/dominio.test.ts` | Pruebas de reglas (reloj fijo, base en memoria) |
+| `npm run check` | Verificación completa antes de publicar |
 
-1. Download the source code and its `.env` from Totalum (with the VCaaS API: `GET /api/v1/vcaas/projects/<id>/source-code`
-   and `GET …/github/env`, whose `envDev` is the file), and put the `.env` in the project folder.
-2. `npm ci`
-3. `npm run dev`, then open <http://localhost:3100> (`PORT=4000 npm run dev` for another port).
+Las variables de entorno están listadas en `.env.example` (solo nombres y valores de prueba).
 
-`npm run dev` first applies the migrations in `drizzle/` to the database it serves: with `TOTALUM_ENV=dev` and a
-`TOTALUM_PROJECT_KEY` (the `.env` above), your project's dev database on Totalum, the one the preview shows, so rows
-you create there appear in the preview too; otherwise (a project without a dev database, or no key) a local database
-in `.wrangler/`, which never reaches Totalum (to start it again empty, stop the server and delete `.wrangler/state`).
+## Tecnología y diferencias con lo pedido
 
-The built-in integrations (e-mail, AI, files, …) call Totalum with `TOTALUM_PROJECT_KEY` from `.env` and are billed
-to your project as usual. Without a key the app still runs, and only those calls fail with `SDK_NOT_CONFIGURED`.
+Next.js (React) y Tailwind. En lugar de Supabase se usa la base de datos (SQLite) y las cuentas incluidas en la
+plataforma de alojamiento: **no hay RLS**; el control por rol y por dueño se hace en el servidor en cada pantalla y
+cada acción, y las reglas críticas están además en disparadores de la base. No existe ninguna clave de servicio en el navegador.
 
-## Commands
+## Estructura
 
-- `npm run db:generate`: after you change `src/db/schema.ts`, writes the next migration to `drizzle/`. The next
-  `npm run dev` applies it (or run `npm run db:migrate`, or `npm run db:migrate -- --local` for the local database).
-- `npm run db:migrate`: applies the migrations to the project's database on Totalum, the one `TOTALUM_ENV` in `.env`
-  selects (`dev` or `live`).
-- `npm run build:preview`: the Cloudflare Workers build Totalum deploys. `npx wrangler dev` then serves that build on
-  <http://localhost:8787> in the Workers runtime, on the local database in `.wrangler/`.
+- `src/app/` pantallas y rutas · `src/components/` piezas visuales
+- `src/domain/` reglas fuera de la interfaz: `rules.ts` (cuotas, asistencia, certificación), `ops.ts` (operaciones y permisos), `commands.ts` (idempotencia y revisiones), `cursadas.ts` (lecturas), `reports.ts`, `seed.ts`
+- `src/db/schema.ts` tablas · `drizzle/` migraciones SQL (`0004_reglas.sql`: disparadores)
+
+## Pantallas y permisos
+
+| Ruta | Quién |
+|---|---|
+| `/`, `/comisiones/[id]`, `/cineclub`, `/verificar` | Público (solo datos autorizados) |
+| `/mi-cursada` | Alumno: solo sus cursadas, pagos y certificados |
+| `/docente/...` | Docente: solo sus comisiones, sin datos de dinero; coordinación |
+| `/gestion/pagos`, `certificados`, `asociados`, `informes`, `inscripciones/[id]` | Administración y coordinación |
+| `/gestion`, `comisiones`, `solicitudes`, `historial` | Coordinación |
+| `/recibos/[id]`, `/certificados/[id]` | El alumno dueño, administración y coordinación |
+
+Registrarse siempre crea un alumno (lo asigna la base); el rol no se elige ni se cambia desde formularios.
+
+## Modelo
+
+- **Cursada** = alumno + comisión + plan + estado. **Pagos**: nunca se borran; se anulan (`payment_voids`) y la deuda se calcula.
+- **Certificado**: copia congelada de alumno, taller, horas, módulos, asistencia y regla; se anula con motivo.
+- **Horas**: salen de encuentros cerrados, repartidas en partes iguales entre docentes.
+- **Comandos y eventos**: cada acción guarda id, tipo, entidad, actor, momento, revisión esperada y datos; cada evento, estado anterior y nuevo, efecto y motivo.
+
+### Estados de la inscripción
+
+| Desde | Hecho | Hacia |
+|---|---|---|
+| — | preinscripción | Preinscripta |
+| Preinscripta | primer pago | Confirmada |
+| Preinscripta | 72 h sin pagar (48 h si vino de la lista) | Vencida |
+| Confirmada | primer encuentro cerrado | Cursando |
+| Confirmada / Cursando | cierre de la cursada | Finalizada |
+| Finalizada | emisión del certificado | Certificada |
+| Activas | baja o cancelación | Baja / Cancelada |
+
+### Invariantes
+
+El cupo no se supera; una cuota no se paga dos veces; máximo 2 becas por comisión; Nivel 2 exige Nivel 1 o solicitud
+aprobada; un solo certificado vigente por cursada; lo confirmado no se borra; el mismo envío no se aplica dos veces;
+una revisión vieja se rechaza; si algo falla a mitad, no queda nada escrito.
+
+## Qué es simulado
+
+- No hay cobros en línea: los pagos se registran a mano.
+- No se envían correos ni SMS: botón de WhatsApp con texto armado y «Copiar texto».
+- El certificado es una vista para imprimir con código; no tiene firma digital.
+- Los encuentros se descargan como `.ics`; no se sincronizan calendarios.
+- Las fotos son de archivo.
+
+## Datos de ejemplo (ficticios)
+
+45 alumnos, 8 asociados (A–H), 5 talleres, 9 comisiones, 86 encuentros, 60 inscripciones, 1 en lista de espera,
+70 pagos (1 anulado), 12 certificados, 8 funciones de cineclub, 4 solicitudes de Nivel 2, 6 comandos y 2 propuestas.
+Se reinician con el botón «Reiniciar datos de ejemplo» del tablero (solo en desarrollo) o con el comando de arriba.
+
+Cuentas de prueba (solo desarrollo), contraseña `Claqueta2026!`: `coordinacion@example.com`,
+`administracion@example.com`, `docente@example.com`, `alumno@example.com`, `alumno2@example.com`.
+La cuenta del responsable de la app entra como coordinación.
+
+### Caso de aceptación
+
+1. `cm-n1-ultimo` (`/comisiones/cm-n1-ultimo`) tiene un lugar libre: preinscribir una cuenta nueva y anotar otra en la espera.
+2. A las 72 h sin pago vence y pasa a la primera de la lista (se resuelve al abrir el tablero). Al pagar, queda Confirmada.
+3. `alumno@example.com` tiene asistencia y trabajo aprobados con una cuota vencida: registrar el pago y emitir el certificado.
+
+El paso del tiempo y los casos de falla y concurrencia se reproducen en las pruebas.
+
+## Decisiones no especificadas
+
+- El pago único con 10 % de descuento solo aplica a talleres que tienen cuotas.
+- El recargo se calcula según la fecha declarada del pago.
+- Las notas de crédito se usan como medio de pago de otro taller.
+- Las 72 h se resuelven al abrir el tablero o «Mi cursada», sin proceso programado.
+- Sin recuperación de contraseña por correo (no se envían correos).
+- Los horarios se interpretan en hora de Argentina.

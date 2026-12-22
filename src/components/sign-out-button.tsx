@@ -17,7 +17,7 @@ export function SignOutButton({ className }: { className?: string }) {
       }}
       type="button"
     >
-      Sign out
+      Salir
     </button>
   );
 }

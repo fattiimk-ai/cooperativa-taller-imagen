@@ -269,18 +269,7 @@ export function AuthForm({
         <Field
           autoComplete={signingUp ? 'new-password' : 'current-password'}
           hint={signingUp ? text.passwordHint : undefined}
-          label={
-            signingUp ? (
-              text.fields.password
-            ) : (
-              <span className="flex items-center justify-between">
-                {text.fields.password}
-                <Link className={`${linkClass} text-xs`} href="/forgot-password">
-                  {text.signIn.forgot}
-                </Link>
-              </span>
-            )
-          }
+          label={text.fields.password}
           maxLength={128}
           minLength={8}
           name="password"

@@ -1,74 +1,83 @@
 import Link from 'next/link';
 
+import { NavLink } from '@/components/nav-link';
 import { SignOutButton } from '@/components/sign-out-button';
-import { currentSession } from '@/lib/auth';
-import { hasShell, site } from '@/lib/site';
+import { PUBLIC_NAV, ROLE_LABEL, ROLE_NAV } from '@/lib/nav';
+import { getViewer } from '@/lib/viewer';
 
-const link = 'rounded-md px-3 py-2 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900';
+const quiet =
+  'inline-flex min-h-11 items-center rounded-md px-2 text-[0.95rem] font-semibold text-screen/85 transition-colors hover:text-screen sm:px-3';
 
-// The header every route shares (rendered by layout.tsx): edit the links in `src/lib/site.ts`, restyle it here.
-// Nothing until the app has links or accounts, so a one-page app shows only what was asked for.
-export async function SiteHeader() {
-  if (!hasShell()) return null;
-  const session = site.accounts ? await currentSession({ admin: false }) : null;
-  const links = session ? [...site.nav, ...site.appNav] : site.nav;
-  const items = (
-    <>
-      {links.map((l) => (
-        <Link className={link} href={l.href} key={l.href}>
-          {l.label}
-        </Link>
-      ))}
-      {!site.accounts ? null : session ? (
-        <SignOutButton className={`${link} text-left`} />
-      ) : (
-        <>
-          <Link className={link} href="/login">
-            Sign in
-          </Link>
-          <Link
-            className="rounded-lg bg-brand px-4 py-2 text-center text-sm font-medium text-white shadow-sm transition-colors hover:opacity-90"
-            href="/register"
-          >
-            Get started
-          </Link>
-        </>
-      )}
-    </>
-  );
+/** El logo es el nombre compuesto en tipografía. */
+export function Wordmark() {
   return (
-    <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-        <Link
-          className="flex items-center gap-2.5 font-display text-lg font-semibold tracking-tight"
-          href="/"
-        >
-          {/* the user's logo (`logo` in src/lib/site.ts); a logo that already spells the name: drop the text */}
-          {site.logo ? <img alt="" className="h-9 w-auto" src={site.logo} /> : null}
-          {site.name}
+    <span className="block font-display leading-none">
+      <span className="block text-[0.8rem] tracking-[0.34em] text-screen/70">Cooperativa</span>
+      <span className="flex items-center gap-1.5 whitespace-nowrap text-2xl sm:text-[1.7rem]">
+        Taller Imagen
+        <span aria-hidden className="size-2 rounded-full bg-rec" />
+      </span>
+    </span>
+  );
+}
+
+export async function SiteHeader() {
+  const viewer = await getViewer();
+  const links = !viewer ? PUBLIC_NAV : viewer.role === 'alumno' ? [...ROLE_NAV.alumno, ...PUBLIC_NAV] : ROLE_NAV[viewer.role];
+  const items = links.map((l) => <NavLink href={l.href} key={l.href} label={l.label} />);
+
+  return (
+    <header className="sticky top-0 z-20 bg-brand text-screen print:hidden">
+      <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
+        <Link className="shrink-0 py-2" href="/">
+          <Wordmark />
         </Link>
-        <nav className="hidden items-center gap-1 md:flex">{items}</nav>
-        <details className="relative md:hidden">
-          <summary
-            aria-label="Menu"
-            className="cursor-pointer list-none rounded-md p-2 text-zinc-700 hover:bg-zinc-100 [&::-webkit-details-marker]:hidden"
-          >
-            <svg
-              aria-hidden
-              className="size-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              viewBox="0 0 24 24"
-            >
-              <path d="M4 7h16M4 12h16M4 17h16" strokeLinecap="round" />
-            </svg>
-          </summary>
-          <nav className="absolute right-0 mt-2 grid w-56 gap-1 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg">
+        {!viewer && (
+          <nav aria-label="Secciones" className="hidden flex-1 justify-center gap-1 self-stretch md:flex [&>a]:min-h-16">
             {items}
           </nav>
-        </details>
+        )}
+        <div className="flex shrink-0 items-center sm:gap-1">
+          {viewer ? (
+            <>
+              <span className="mr-2 hidden border border-screen/40 px-2 py-0.5 font-display text-base sm:inline">
+                {ROLE_LABEL[viewer.role]}
+              </span>
+              <Link className={quiet} href="/account" title={viewer.name}>
+                Cuenta
+              </Link>
+              <SignOutButton className={`${quiet} cursor-pointer`} />
+            </>
+          ) : (
+            <>
+              <Link className={quiet} href="/login">
+                Ingresar
+              </Link>
+              <Link
+                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-md bg-screen px-3 text-[0.95rem] font-bold text-brand transition-colors hover:bg-white sm:px-4"
+                href="/register"
+              >
+                Crear cuenta
+              </Link>
+            </>
+          )}
+        </div>
       </div>
+
+      {/* pista de la línea de tiempo: se desliza en pantallas angostas */}
+      <div className={`border-t border-screen/15 ${viewer ? '' : 'md:hidden'}`}>
+        <div className="mx-auto flex max-w-6xl items-stretch px-1 sm:px-3">
+          {viewer && (
+            <span className="flex shrink-0 items-center border-r border-screen/20 px-3 font-display text-base text-screen/70 sm:hidden">
+              {ROLE_LABEL[viewer.role]}
+            </span>
+          )}
+          <nav aria-label="Secciones" className="relative flex min-w-0 flex-1 overflow-x-auto [scrollbar-width:thin]">
+            {items}
+          </nav>
+        </div>
+      </div>
+      <div aria-hidden className="ruler h-1.5 border-b-2 border-rec" />
     </header>
   );
 }

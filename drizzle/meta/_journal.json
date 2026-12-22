@@ -22,6 +22,27 @@
       "when": 1796227559846,
       "tag": "0002_users_email",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797973978445,
+      "tag": "0003_escuela",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797973979464,
+      "tag": "0004_reglas",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797974965379,
+      "tag": "0005_fresh_devos",
+      "breakpoints": true
     }
   ]
 }
